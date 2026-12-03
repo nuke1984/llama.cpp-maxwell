@@ -1,5 +1,42 @@
 # llama.cpp
 
+## NVIDIA Maxwell optimizations
+
+**Project status:** This repository is a proof of work for CUDA optimizations on NVIDIA Maxwell GPUs. It is published for reference and is not actively maintained.
+
+**Upstream base:** [`ggml-org/llama.cpp` v0.6.0](https://github.com/ggml-org/llama.cpp/tree/d81235049), commit `d81235049` (build `11429`).
+
+**Maxwell release:** [`llama.cpp-maxwell-OPTI_002`](https://github.com/nuke1984/llama.cpp-maxwell/releases/tag/llama.cpp-maxwell-OPTI_002), commit `4d6bf2e61` (build `11432`), is the source for the `llama-server` build used by the Ornith 1.5 9B Q4 and Q8 Tensor Split launch scripts.
+
+The patches extend the internal CUDA AllReduce to four GPUs and pre-Volta architectures, add a Maxwell-specific MMVQ path for `sm_50`, and tune MMVQ decoding to two warps on Maxwell.
+
+### Build the Maxwell release
+
+From a clone of this repository, build with CUDA 12.8 (the toolkit used for the reference build). The configuration below targets Maxwell (`sm_50`) and Ampere (`sm_86`).
+
+```bash
+git checkout llama.cpp-maxwell-OPTI_002
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON -DGGML_CUDA_NO_VMM=ON \
+  '-DCMAKE_CUDA_ARCHITECTURES=50;86' \
+  '-DGGML_CUDA_FA_QUANTS=q4_0-q4_0;q8_0-q8_0;f16-f16;bf16-bf16'
+cmake --build build --config Release --target llama-server -j
+```
+
+### Run Ornith with Tensor Split
+
+The reference configuration used four Tesla M10 GPUs, with an RTX 3060 idle at `CUDA0`. Use `--list-devices` to find the device IDs on your system and adjust `--device` accordingly.
+
+```bash
+./build/bin/llama-server -m /path/to/Ornith-1.5-9B-Q4_K_M.gguf \
+  --device CUDA1,CUDA2,CUDA3,CUDA4 --split-mode tensor --tensor-split 25,25,25,25 \
+  -ngl 999 -c 4000 -ctk q8_0 -ctv q8_0 --flash-attn on --load-mode dio \
+  --host 127.0.0.1 --port 8181
+```
+
+For the 8-bit model, use `Ornith-1.5-9B-Q8_0.gguf` in the same command.
+
+## Upstream README
+
 ![llama](https://raw.githubusercontent.com/ggml-org/llama.brand/refs/heads/master/cover/llama-cpp/cover-llama-cpp-dark.svg)
 
 <div align="center">
